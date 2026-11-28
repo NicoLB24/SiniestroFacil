@@ -25,7 +25,7 @@ docker stack deploy --compose-file docker-compose.yml --with-registry-auth --pru
 aplicaciones=(ms-auth-usuarios ms-polizas ms-denuncias ms-talleres)
 for intento in $(seq 1 90); do
   servicios_listos=$(docker stack services sf --format '{{.Replicas}}' |
-    awk -F/ '$1 == $2 && $2 > 0 { listos++ } END { print listos + 0 }')
+    awk -F/ '($1 + 0) == ($2 + 0) && $2 + 0 > 0 { listos++ } END { print listos + 0 }')
   if [[ "$servicios_listos" == 6 ]]; then
     versiones_listas=0
     for servicio in "${aplicaciones[@]}"; do
