@@ -54,7 +54,6 @@ Cada proyecto incluye Maven Wrapper. Por ejemplo, ejecuta `mvnw.cmd verify` desd
 ## Desplegar y presentar
 
 - [Guía AWS Academy y Docker Swarm](docs/despliegue-aws.md)
-- [Rúbrica, comprobaciones y guion del video](docs/rubrica-y-guion.md)
 - [Workflow de GitHub Actions](.github/workflows/ci-cd.yml)
 - [Infraestructura de AWS](infra/aws/template.yml)
 - [Stack Docker Swarm](infra/swarm/docker-compose.yml)
