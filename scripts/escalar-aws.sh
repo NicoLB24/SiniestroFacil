@@ -13,5 +13,5 @@ esac
 [[ "$replicas" =~ ^[1-4]$ ]] || { echo "Elige entre una y cuatro replicas"; exit 1; }
 python3 scripts/prueba-e2e.py --gateway "$gateway" --solo-carga &
 prueba=$!
-ssm_run "$manager" "docker service scale --detach=false sf_$servicio=$replicas && docker service ps sf_$servicio && docker stack services sf"
+ssm_run "$manager" "docker service scale sf_$servicio=$replicas && docker service ps sf_$servicio && docker stack services sf"
 wait "$prueba"
