@@ -103,12 +103,18 @@ class DenunciaControllerTest {
 
     @Test
     void noSePuedeModificarUnaDenunciaTomadaPorTaller() throws Exception {
-        long id = registrar().get("id").asLong();
+        JsonNode denuncia = registrar();
+        long id = denuncia.get("id").asLong();
         mockMvc.perform(patch(BASE + "/" + id + "/estado").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"estado\":\"VEHICULO_RECIBIDO\",\"detalle\":\"Recibido por el taller\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("VEHICULO_RECIBIDO"));
         mockMvc.perform(delete(BASE + "/" + id)).andExpect(status().isConflict());
+        String ruta = "/api/v1/procesador/denuncias/" + id;
+        mockMvc.perform(post(ruta).param("folioEvento", denuncia.get("folio").asText()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("VEHICULO_RECIBIDO"));
+        mockMvc.perform(post(ruta).param("folioEvento", "folio-distinto")).andExpect(status().isNotFound());
     }
 
     @Test

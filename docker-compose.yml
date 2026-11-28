@@ -1,23 +1,64 @@
-# Base de datos MySQL para ejecutar los microservicios en local.
-# Crea las cuatro bases (una por microservicio); las tablas las crea Flyway al levantar cada servicio.
-#   docker compose up -d
+x-spring: &spring
+  depends_on:
+    mysql:
+      condition: service_healthy
+  environment: &spring-env
+    DB_USERNAME: root
+    DB_PASSWORD: root
+    SPRING_JPA_SHOW_SQL: "false"
+    JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+  mem_limit: 640m
 services:
   mysql:
     image: mysql:8.4
-    container_name: siniestrofacil-mysql
     environment:
       MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_HOST: "%"
       TZ: America/Santiago
-    ports:
-      - "3306:3306"
+    ports: ["127.0.0.1:3306:3306"]
     volumes:
       - mysql-data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uroot -proot -e 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      start_period: 20s
+      retries: 20
+
+  ms-auth-usuarios:
+    <<: *spring
+    build: ./ms-auth-usuarios
+    ports: ["127.0.0.1:8081:8081"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:mysql://mysql:3306/db_usuarios
+
+  ms-polizas:
+    <<: *spring
+    build: ./ms-polizas
+    ports: ["127.0.0.1:8082:8082"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:mysql://mysql:3306/db_polizas
+
+  ms-denuncias:
+    <<: *spring
+    build: ./ms-denuncias
+    ports: ["127.0.0.1:8083:8083"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:mysql://mysql:3306/db_denuncias
+      POLIZAS_URL: http://ms-polizas:8082
+      TALLERES_URL: http://ms-talleres:8084
+
+  ms-talleres:
+    <<: *spring
+    build: ./ms-talleres
+    ports: ["127.0.0.1:8084:8084"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:mysql://mysql:3306/db_talleres
 
 volumes:
   mysql-data:

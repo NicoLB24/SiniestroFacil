@@ -54,6 +54,13 @@ class TalleresControllerTest {
                         .content("{\"denunciaId\":10,\"folio\":\"SF-TEST-0001\",\"patente\":\"ABCD12\"}"))
                 .andExpect(status().isConflict());
 
+        // Una reentrega del mismo evento recupera la asignacion creada.
+        mockMvc.perform(post("/api/v1/asignaciones").contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Idempotencia", "true")
+                        .content("{\"denunciaId\":10,\"folio\":\"SF-TEST-0001\",\"patente\":\"ABCD12\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id));
+
         mockMvc.perform(get("/api/v1/talleres/3/denuncias"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)));

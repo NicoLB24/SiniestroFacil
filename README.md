@@ -1,174 +1,62 @@
-# SiniestroFácil — Microservicios
+# SiniestroFácil · Evaluación Parcial 3
 
-Plataforma de denuncia de siniestros automotrices con validación de póliza y asignación asíncrona de taller.
+JVY0101 · Java: Diseño y Construcción de Soluciones Nativas en Nube · Duoc UC
 
-**Asignatura:** JVY0101 · Java: Diseño y Construcción de Soluciones Nativas en Nube — Duoc UC
-**Evaluación Parcial N°2:** desarrollo de los microservicios diseñados en la Evaluación Parcial N°1.
-**Integrantes:** Nicolás López · Pablo Velásquez
+Integrantes de la EV2: Nicolás López y Pablo Velásquez.
+Base de trabajo: [EV2, commit e9f2c67](https://github.com/NicoLB24/SiniestroFacil/tree/e9f2c670019f2e1003199b1e18b3edc42a82eb1c).
 
-![Diagrama de arquitectura](docs/diagrama-arquitectura.png)
+El asegurado ingresa una denuncia y recibe un folio con estado **RECIBIDA**. El procesamiento continúa en segundo plano. Si la póliza está vigente y hay capacidad, la denuncia pasa a **TALLER_ASIGNADO**. Si la póliza no existe o está vencida, pasa a **RECHAZADA**. Si no hay capacidad, queda **PENDIENTE_TALLER** y la cola reintenta la operación.
 
-## 1. Qué resuelve
+## Arquitectura
 
-El asegurado denuncia un siniestro desde la app y un taller en convenio recibe el vehículo. Como un taller no siempre está disponible, **el ingreso de la denuncia y la asignación del taller son procesos independientes**:
-
-1. `ms-denuncias` guarda la denuncia y devuelve de inmediato un **folio de recepción** (estado `RECIBIDA`).
-2. Publica el evento *DenunciaRegistrada* en la cola `denuncias-pendientes`.
-3. El procesador (Lambda en AWS) valida la vigencia en `ms-polizas`:
-   - no vigente → `RECHAZADA`
-   - vigente → pide un taller a `ms-talleres` → `TALLER_ASIGNADO`
-   - sin talleres disponibles → `PENDIENTE_TALLER` (se reintenta, no bloquea nuevas denuncias)
-4. El taller consulta sus casos y confirma la recepción del vehículo.
-
-## 2. Microservicios
-
-| Microservicio | Puerto | Base de datos | Responsabilidad única |
-|---|---|---|---|
-| [`ms-auth-usuarios`](ms-auth-usuarios) | 8081 | `db_usuarios` | Identidad: registro, login, emisión y validación de JWT, roles |
-| [`ms-polizas`](ms-polizas) | 8082 | `db_polizas` | Pólizas: catálogo, coberturas y validación de vigencia |
-| [`ms-denuncias`](ms-denuncias) | 8083 | `db_denuncias` | Siniestros: registro, folio, fotos y procesamiento |
-| [`ms-talleres`](ms-talleres) | 8084 | `db_talleres` | Red de talleres: disponibilidad, asignación y recepción |
-
-Cada microservicio es un proyecto Maven independiente con su propio `pom.xml`, Maven Wrapper (`mvnw`), base de datos y migraciones Flyway. **Ningún servicio accede a la base de datos de otro**: se comunican solo por HTTP.
-
-### Del diseño (EP1) a la implementación local (EP2)
-
-| Componente del diagrama | Implementación local |
+| Componente | Responsabilidad |
 |---|---|
-| Microservicios Spring Boot 3 + Maven | Los 4 proyectos de este repositorio (Spring Boot 3.5.6, Java 21) |
-| MySQL · Flyway (una BD por servicio) | MySQL 8 (`docker-compose.yml`) + migraciones en `src/main/resources/db/migration` |
-| Lambda Authorizer (valida JWT + rol) | `GET /api/v1/auth/validar` en `ms-auth-usuarios` |
-| Amazon SQS `denuncias-pendientes` | `PublicadorEventos` (en local registra el evento en el log) |
-| AWS Lambda procesador de denuncias | `ProcesadorDenunciasService` + `POST /api/v1/procesador/...` en `ms-denuncias` |
-| Circuit Breaker / DLQ | Timeouts de 2–3 s en los clientes HTTP; si `ms-talleres` falla la denuncia queda `PENDIENTE_TALLER` en vez de fallar |
-| API Gateway, Service Registry | Componentes de infraestructura AWS; fuera del alcance de la ejecución local |
+| [ms-auth-usuarios](ms-auth-usuarios) · 8081 | Identidad, login, JWT y roles actuales |
+| [ms-polizas](ms-polizas) · 8082 | Pólizas, coberturas y vigencia |
+| [ms-denuncias](ms-denuncias) · 8083 | Registro, folio, bandeja de salida y procesamiento |
+| [ms-talleres](ms-talleres) · 8084 | Talleres, asignaciones y recepción |
+| [AWS Lambda](serverless) | Consume SQS, autoriza llamadas y conecta el gateway con la red privada |
+| [CloudFormation y Swarm](infra) | Infraestructura declarativa, imágenes ECR y despliegue distribuido |
 
-## 3. Arquitectura interna de cada servicio
+    Cliente HTTPS → API Gateway → Lambda autorizadora y Lambda proxy → Swarm
+                                                                  ├─ auth / usuarios
+                                                                  ├─ pólizas
+                                                                  ├─ talleres
+                                                                  └─ denuncias → SQS → Lambda consumidora
+                                                                                        ↓
+                                                      procesador interno de denuncias → pólizas y talleres
 
-```
-src/main/java/cl/duoc/siniestrofacil/<servicio>/
-├── controller/   Controladores REST (@RestController), solo HTTP
-├── service/      Lógica de negocio (interfaz + implementación, @Transactional)
-├── repository/   Interfaces Spring Data JPA
-├── model/        Entidades JPA (@Entity) y relaciones
-├── dto/          Records de entrada/salida con Bean Validation
-├── exception/    Excepciones de negocio y @RestControllerAdvice
-└── config/       Beans de configuración (cuando aplica)
-```
+La denuncia y su evento se escriben en la misma transacción de MySQL. SQS sólo recibe el identificador y el folio. Las réplicas despachan eventos con bloqueo de filas y los eliminan de la bandeja al recibir el acuse. La entrega puede repetirse, por lo que el procesador comprueba el folio y recupera la asignación existente. La cola envía a DLQ los mensajes que agotan cinco recepciones.
 
-Relaciones JPA implementadas:
+El gateway publica login y salud. Las rutas de negocio requieren un JWT válido y verifican el rol. Un asegurado registra denuncias con su propio RUT y consulta sus propios folios. Un taller puede listar sus denuncias asignadas. La red de Swarm restringe los accesos de backend y la ruta del procesador sólo se invoca desde la red privada. El laboratorio usa datos sintéticos.
 
-| Servicio | Relación |
-|---|---|
-| ms-auth-usuarios | `Rol` 1 — N `Usuario` (`@OneToMany` / `@ManyToOne`) |
-| ms-polizas | `Poliza` 1 — N `Cobertura` (cascade + orphanRemoval) |
-| ms-denuncias | `Denuncia` 1 — N `Foto` (cascade + orphanRemoval) |
-| ms-talleres | `Taller` 1 — N `Asignacion` |
+## Ejecutar localmente
 
-Las respuestas de error usan siempre el mismo formato JSON con su código HTTP (`400` validación, `401` credenciales, `404` no existe, `409` regla de negocio, `503` dependencia caída).
-
-## 4. Ejecución local
-
-### Requisitos
-
-- JDK 21 o superior (`java -version`)
-- MySQL 8 en `localhost:3306` con usuario `root` / clave `root`, **o** Docker Desktop
-- Git y Postman
-- No es necesario instalar Maven: cada servicio incluye `mvnw`
-
-### Paso 1 — Clonar
+Requisitos: Git y Docker Desktop con contenedores Linux. Para ejecutar el script de prueba se necesita Python 3. La configuración de prueba usa cuatro esquemas de MySQL. Docker Desktop debe disponer de memoria suficiente para MySQL y cuatro JVM.
 
 ```bash
-git clone https://github.com/NicoLB24/SiniestroFacil.git
-cd SiniestroFacil
+git clone https://github.com/user002302/java.git
+cd java
+docker compose up --build --wait --wait-timeout 300
+docker compose ps
+python scripts/prueba-e2e.py
 ```
 
-### Paso 2 — Levantar MySQL
+En PowerShell, también se puede usar `py -3 scripts/prueba-e2e.py`. La prueba consulta `actuator/health` en todos los puertos, hace login, registra dos denuncias y verifica asignación y rechazo. En local se acciona el procesador con el endpoint interno de la EV2. En AWS se acciona automáticamente por SQS y Lambda.
 
-Con Docker:
+- [Colección Postman local de la EV2](postman/SiniestroFacil.postman_collection.json). Usa los puertos 8081–8084.
+- [Colección Postman del API Gateway](postman/SiniestroFacil-EV3-AWS.postman_collection.json). Configura `gatewayUrl` y `demoPassword` como valores locales de la colección.
+- Swagger local por servicio en `http://127.0.0.1:808X/swagger-ui.html`.
+- Para apagar los contenedores conservando la base local: `docker compose down`.
 
-```bash
-docker compose up -d
-```
+Cada proyecto incluye Maven Wrapper. Por ejemplo, ejecuta `mvnw.cmd verify` desde `ms-denuncias` en Windows o `bash mvnw verify` en Linux con JDK 21.
 
-Sin Docker, basta con tener MySQL corriendo: cada servicio crea su base con `createDatabaseIfNotExist=true` y Flyway crea las tablas y datos de prueba. Si tu usuario o clave no son `root`/`root`, usa las variables `DB_USERNAME` y `DB_PASSWORD`.
+## Desplegar y presentar
 
-### Paso 3 — Compilar, probar y empaquetar (por servicio)
+- [Guía AWS Academy y Docker Swarm](docs/despliegue-aws.md)
+- [Rúbrica, comprobaciones y guion del video](docs/rubrica-y-guion.md)
+- [Workflow de GitHub Actions](.github/workflows/ci-cd.yml)
+- [Infraestructura de AWS](infra/aws/template.yml)
+- [Stack Docker Swarm](infra/swarm/docker-compose.yml)
 
-```bash
-cd ms-polizas
-./mvnw clean install        # compila, ejecuta las pruebas y genera target/ms-polizas.jar
-```
-
-En Windows (cmd/PowerShell) usar `mvnw.cmd clean install`.
-
-Comandos Maven útiles:
-
-| Comando | Qué hace |
-|---|---|
-| `./mvnw clean` | Borra `target/` |
-| `./mvnw compile` | Compila el código |
-| `./mvnw test` | Ejecuta las pruebas (JUnit 5 + MockMvc sobre H2 con las mismas migraciones Flyway) |
-| `./mvnw package` | Genera el `.jar` ejecutable en `target/` |
-| `./mvnw install` | Igual que package y lo instala en el repositorio local `~/.m2` |
-| `./mvnw spring-boot:run` | Ejecuta el servicio sin generar el jar |
-
-### Paso 4 — Ejecutar los 4 servicios (una terminal por servicio)
-
-```bash
-java -jar ms-auth-usuarios/target/ms-auth-usuarios.jar
-java -jar ms-polizas/target/ms-polizas.jar
-java -jar ms-talleres/target/ms-talleres.jar
-java -jar ms-denuncias/target/ms-denuncias.jar
-```
-
-Verificar que están arriba: `http://localhost:808X/actuator/health` → `{"status":"UP"}`.
-Documentación interactiva de cada API: `http://localhost:808X/swagger-ui.html`.
-
-### Paso 5 — Probar con Postman
-
-Importar [`postman/SiniestroFacil.postman_collection.json`](postman/SiniestroFacil.postman_collection.json) y ejecutar las carpetas en orden (1 → 4). La colección trae 52 peticiones con casos correctos y de error, y guarda automáticamente el token, los ids y el folio en variables.
-
-## 5. Datos de prueba
-
-**Usuarios** (los crea `ms-auth-usuarios` al iniciar por primera vez):
-
-| Email | Contraseña | Rol |
-|---|---|---|
-| `admin@siniestrofacil.cl` | `Admin123` | ADMIN |
-| `juan.perez@mail.cl` | `Clave123` | ASEGURADO (RUT 12345678-9) |
-| `maria.gonzalez@mail.cl` | `Clave123` | ASEGURADO (RUT 11111111-1) |
-| `taller.central@mail.cl` | `Clave123` | TALLER (taller id 1) |
-
-**Pólizas:** `POL-1001` y `POL-1002` vigentes · `POL-1003` vencida · `POL-1004` inactiva.
-**Talleres:** 3 activos (Santiago, Ñuñoa, Maipú) y 1 inactivo (La Florida).
-
-## 6. Endpoints principales
-
-| Método | Ruta | Servicio | Descripción |
-|---|---|---|---|
-| POST | `/api/v1/auth/registro` | auth | Registrar usuario |
-| POST | `/api/v1/auth/login` | auth | Login, devuelve JWT |
-| GET | `/api/v1/auth/validar` | auth | Validar token (`Authorization: Bearer`) |
-| GET/PUT/DELETE | `/api/v1/usuarios[/{id}]` | auth | CRUD de usuarios |
-| GET | `/api/v1/roles` | auth | Listar roles |
-| GET/POST/PUT/DELETE | `/api/v1/polizas[/{id}]` | polizas | CRUD de pólizas |
-| GET | `/api/v1/polizas/numero/{numero}/vigencia` | polizas | Validar vigencia |
-| GET/POST/PUT/DELETE | `/api/v1/talleres[/{id}]` | talleres | CRUD de talleres |
-| GET | `/api/v1/talleres/{id}/denuncias` | talleres | Casos asignados a un taller |
-| POST | `/api/v1/asignaciones` | talleres | Asignar taller disponible |
-| PUT | `/api/v1/asignaciones/{id}/recepcion` | talleres | Confirmar recepción del vehículo |
-| GET/POST/PUT/DELETE | `/api/v1/denuncias[/{id}]` | denuncias | CRUD de denuncias (POST devuelve folio) |
-| GET | `/api/v1/denuncias/folio/{folio}` | denuncias | Consultar por folio |
-| PATCH | `/api/v1/denuncias/{id}/estado` | denuncias | Actualizar estado |
-| POST | `/api/v1/procesador/denuncias/{id}` | denuncias | Validar póliza y asignar taller |
-
-El detalle de cada servicio está en su propio `README.md`.
-
-## 7. Flujo de trabajo Git
-
-- `main`: versión estable entregada.
-- `develop`: integración de funcionalidades terminadas.
-- `feature/<nombre>`: una rama por funcionalidad, se integra a `develop` con merge `--no-ff`.
-
-Mensajes de commit con el formato [Conventional Commits](https://www.conventionalcommits.org/es/): `feat:`, `fix:`, `test:`, `docs:`, `build:`, `chore:`.
+La configuración de AWS requiere acceso al laboratorio y la autorización de GitHub Actions. Las correcciones específicas que haya indicado el docente se deben contrastar con su retroalimentación de la EV2.

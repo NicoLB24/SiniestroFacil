@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,8 +35,9 @@ public class AsignacionController {
 
     @PostMapping
     @Operation(summary = "Asigna la denuncia a un taller disponible (lo invoca el procesador de denuncias)")
-    public ResponseEntity<AsignacionResponseDTO> asignar(@Valid @RequestBody AsignacionRequestDTO request) {
-        AsignacionResponseDTO creada = asignacionService.asignar(request);
+    public ResponseEntity<AsignacionResponseDTO> asignar(@Valid @RequestBody AsignacionRequestDTO request,
+            @RequestHeader(name = "X-Idempotencia", defaultValue = "false") boolean reentrega) {
+        AsignacionResponseDTO creada = asignacionService.asignar(request, reentrega);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(creada.id()).toUri();
         return ResponseEntity.created(location).body(creada);

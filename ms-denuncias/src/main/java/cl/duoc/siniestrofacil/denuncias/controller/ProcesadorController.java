@@ -8,17 +8,18 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 /**
- * Dispara manualmente el procesamiento asincrono. En AWS lo haria la Lambda
- * al leer la cola SQS; en local se invoca desde Postman.
+ * Punto interno de procesamiento. Lambda envia el folio para aceptar reentregas.
+ * En el entorno local se puede invocar desde Postman.
  */
 @RestController
 @RequestMapping("/api/v1/procesador")
-@Tag(name = "Procesador", description = "Simulacion local de SQS + Lambda: valida poliza y asigna taller")
+@Tag(name = "Procesador", description = "Procesamiento interno: valida poliza y asigna taller")
 public class ProcesadorController {
 
     private final ProcesadorDenunciasService procesadorService;
@@ -29,8 +30,9 @@ public class ProcesadorController {
 
     @PostMapping("/denuncias/{id}")
     @Operation(summary = "Procesa una denuncia: valida vigencia en ms-polizas y pide taller a ms-talleres")
-    public ResponseEntity<DenunciaResponseDTO> procesar(@PathVariable Long id) {
-        return ResponseEntity.ok(procesadorService.procesar(id));
+    public ResponseEntity<DenunciaResponseDTO> procesar(@PathVariable Long id,
+                                                       @RequestParam(required = false) String folioEvento) {
+        return ResponseEntity.ok(procesadorService.procesar(id, folioEvento));
     }
 
     @PostMapping("/pendientes")

@@ -1,0 +1,469 @@
+{
+  "info": {
+    "name": "SiniestroFácil · EV3 AWS",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Configura gatewayUrl y demoPassword en esta sesión. Las consultas por folio pueden mostrar RECIBIDA mientras SQS procesa el evento."
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": ""
+    },
+    {
+      "key": "demoPassword",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "folioValido",
+      "value": ""
+    },
+    {
+      "key": "folioInvalido",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Estado de los cuatro microservicios",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/health",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Cuatro servicios disponibles\", () => {",
+              "  const salud = pm.response.json();",
+              "  pm.expect(salud.status).to.eql(\"UP\");",
+              "  pm.expect(Object.values(salud.servicios)).to.eql([\"UP\", \"UP\", \"UP\", \"UP\"]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · Acceso sin token",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 · Iniciar sesión como asegurado",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/auth/login",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"juan.perez@mail.cl\",\n  \"password\": \"{{demoPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  pm.collectionVariables.set(\"token\", pm.response.json().token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 · Rechazar un RUT ajeno",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rutAsegurado\": \"11111111-1\",\n  \"numeroPoliza\": \"POL-1001\",\n  \"patente\": \"ABCD12\",\n  \"fechaSiniestro\": \"{{fechaSiniestro}}\",\n  \"lugar\": \"Lugar de prueba\",\n  \"comuna\": \"Santiago\",\n  \"descripcion\": \"Denuncia de demostración para SiniestroFácil EV3\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"fechaSiniestro\", new Date(Date.now() - 86400000).toISOString().slice(0, 19));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · Registrar denuncia con póliza vigente",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rutAsegurado\": \"12345678-9\",\n  \"numeroPoliza\": \"POL-1001\",\n  \"patente\": \"ABCD12\",\n  \"fechaSiniestro\": \"{{fechaSiniestro}}\",\n  \"lugar\": \"Lugar de prueba\",\n  \"comuna\": \"Santiago\",\n  \"descripcion\": \"Denuncia de demostración para SiniestroFácil EV3\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"fechaSiniestro\", new Date(Date.now() - 86400000).toISOString().slice(0, 19));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const result = pm.response.json();",
+              "  pm.expect(result.estado).to.eql(\"RECIBIDA\");",
+              "  pm.collectionVariables.set(\"folioValido\", result.folio);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 · Consultar folio de póliza vigente",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias/folio/{{folioValido}}",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias",
+            "folio",
+            "{{folioValido}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Estado de la denuncia\", () => pm.expect([\"RECIBIDA\",\"PENDIENTE_TALLER\",\"TALLER_ASIGNADO\"]).to.include(pm.response.json().estado));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 · Registrar denuncia con póliza inexistente",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rutAsegurado\": \"12345678-9\",\n  \"numeroPoliza\": \"NO-EXISTE\",\n  \"patente\": \"ABCD12\",\n  \"fechaSiniestro\": \"{{fechaSiniestro}}\",\n  \"lugar\": \"Lugar de prueba\",\n  \"comuna\": \"Santiago\",\n  \"descripcion\": \"Denuncia de demostración para SiniestroFácil EV3\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"fechaSiniestro\", new Date(Date.now() - 86400000).toISOString().slice(0, 19));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const result = pm.response.json();",
+              "  pm.expect(result.estado).to.eql(\"RECIBIDA\");",
+              "  pm.collectionVariables.set(\"folioInvalido\", result.folio);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 · Consultar folio de póliza inexistente",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias/folio/{{folioInvalido}}",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias",
+            "folio",
+            "{{folioInvalido}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Estado de la denuncia\", () => pm.expect([\"RECIBIDA\",\"RECHAZADA\"]).to.include(pm.response.json().estado));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 · Confirmar que el procesador es privado",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/procesador/denuncias/1",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "procesador",
+            "denuncias",
+            "1"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

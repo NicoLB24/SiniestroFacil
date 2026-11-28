@@ -21,8 +21,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Simulacion local de la funcion AWS Lambda del diseno, que consume la cola
- * denuncias-pendientes:
+ * Implementa las reglas que invoca Lambda al consumir denuncias-pendientes:
  * 1. valida la vigencia de la poliza en ms-polizas;
  * 2. si NO esta vigente, la denuncia queda RECHAZADA;
  * 3. si esta vigente, pide a ms-talleres un taller disponible.
@@ -49,9 +48,19 @@ public class ProcesadorDenunciasService {
     }
 
     public DenunciaResponseDTO procesar(Long id) {
-        Denuncia denuncia = denunciaRepository.findById(id)
+        return procesar(id, null);
+    }
+
+    public DenunciaResponseDTO procesar(Long id, String folioEvento) {
+        Denuncia denuncia = denunciaRepository.buscarParaProcesar(id)
                 .orElseThrow(() -> new ResourceNotFoundException("No existe la denuncia con id " + id));
+        if (folioEvento != null && !folioEvento.equals(denuncia.getFolio())) {
+            throw new ResourceNotFoundException("El folio del evento no corresponde a la denuncia");
+        }
         if (denuncia.getEstado() != EstadoDenuncia.RECIBIDA && denuncia.getEstado() != EstadoDenuncia.PENDIENTE_TALLER) {
+            if (folioEvento != null) {
+                return mapper.toResponse(denuncia);
+            }
             throw new BusinessException("La denuncia " + denuncia.getFolio() + " ya fue procesada (estado "
                     + denuncia.getEstado() + ")");
         }
