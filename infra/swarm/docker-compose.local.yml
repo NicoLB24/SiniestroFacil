@@ -1,0 +1,16 @@
+# Ajustes para ejecutar el stack en un Swarm local de un solo nodo (Docker Desktop).
+# Se combina con docker-compose.yml:
+#   docker stack deploy -c docker-compose.yml -c docker-compose.local.yml sf
+# En local no hay cola SQS: el evento queda en el log y el procesador se invoca por HTTP.
+version: "3.8"
+
+services:
+  router:
+    deploy:
+      placement:
+        # con un solo nodo las dos replicas del router deben convivir
+        max_replicas_per_node: 2
+
+  ms-denuncias:
+    environment:
+      EVENTOS_SQS_HABILITADO: "false"
