@@ -38,6 +38,7 @@ public class TalleresClient {
         try {
             AsignacionResponse respuesta = restClient.post()
                     .uri("/api/v1/asignaciones")
+                    .header("X-Idempotencia", "true")
                     .body(request)
                     .retrieve()
                     .body(AsignacionResponse.class);

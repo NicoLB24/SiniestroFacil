@@ -35,11 +35,20 @@ public class AsignacionServiceImpl implements AsignacionService {
      * procesador reintente mas tarde (el mensaje vuelve a la cola).
      */
     @Override
-    public AsignacionResponseDTO asignar(AsignacionRequestDTO request) {
+    public AsignacionResponseDTO asignar(AsignacionRequestDTO request, boolean reentrega) {
+        List<Taller> candidatos = tallerRepository.buscarActivosParaAsignacion();
+        if (reentrega) {
+            var existente = asignacionRepository.findByDenunciaId(request.denunciaId()).stream()
+                    .filter(a -> a.getFolio().equals(request.folio()) && a.getEstado() != EstadoAsignacion.CANCELADA)
+                    .max(Comparator.comparing(Asignacion::getId));
+            if (existente.isPresent()) {
+                return toResponse(existente.get());
+            }
+        }
         if (asignacionRepository.existsByDenunciaIdAndEstadoIn(request.denunciaId(), EstadoAsignacion.ACTIVOS)) {
             throw new BusinessException("La denuncia " + request.folio() + " ya tiene un taller asignado");
         }
-        Taller taller = tallerRepository.findByActivoTrue().stream()
+        Taller taller = candidatos.stream()
                 .filter(t -> carga(t) < t.getCapacidadMaxima())
                 .min(Comparator
                         .comparing((Taller t) -> !t.getComuna().equalsIgnoreCase(String.valueOf(request.comuna())))
