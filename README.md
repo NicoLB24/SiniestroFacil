@@ -144,6 +144,8 @@ Workflow: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml). Se dispara
 
 Si una prueba falla, el job `despliegue` no se ejecuta (`needs: [java, integracion]`).
 
+La primera ejecución del despliegue crea toda la infraestructura y tarda entre 25 y 40 minutos; las siguientes sólo actualizan las imágenes y el stack de Swarm. La URL pública queda en **CloudFormation → siniestrofacil-ev3 → Outputs → GatewayUrl** y en el log del paso *Desplegar en Swarm*.
+
 Configuración en **Settings → Secrets and variables → Actions** (detalle en [docs/despliegue-aws.md](docs/despliegue-aws.md)):
 
 | Tipo | Nombre |
