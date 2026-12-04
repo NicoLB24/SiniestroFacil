@@ -8,7 +8,7 @@ import java.util.List;
 
 public interface AsignacionService {
 
-    AsignacionResponseDTO asignar(AsignacionRequestDTO request);
+    AsignacionResponseDTO asignar(AsignacionRequestDTO request, boolean reentrega);
 
     List<AsignacionResponseDTO> listarPorTaller(Long tallerId);
 

@@ -1,0 +1,94 @@
+name: EV3 - CI y despliegue
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  java:
+    name: Java - ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ms-auth-usuarios, ms-polizas, ms-denuncias, ms-talleres]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: "${{ matrix.service }}/pom.xml"
+      - run: bash mvnw -B verify
+        working-directory: ${{ matrix.service }}
+
+  integracion:
+    name: Lambda y Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s serverless -v
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 300
+      - run: python3 scripts/prueba-e2e.py
+      - if: failure()
+        run: docker compose ps && docker compose logs --tail=100
+      - if: always()
+        run: docker compose down --volumes
+
+  despliegue:
+    name: Provisión AWS, ECR, Swarm y prueba cloud
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    needs: [java, integracion]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: siniestrofacil-ev3-aws
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      IMAGE_TAG: ${{ github.sha }}
+      AWS_PAGER: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Proveer EC2, ECR, SQS, Lambda y Gateway
+        run: bash infra/aws/provision.sh
+      - name: Construir y publicar imágenes
+        shell: bash
+        run: |
+          set -euo pipefail
+          registry="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          for service in ms-auth-usuarios ms-polizas ms-denuncias ms-talleres; do
+            repository="siniestrofacil-ev3/$service"
+            if aws ecr describe-images --repository-name "$repository" --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+              echo "La imagen para $service y este commit ya existe"
+              continue
+            fi
+            image="$registry/$repository:$IMAGE_TAG"
+            docker build --pull --tag "$image" "$service"
+            docker push "$image"
+          done
+      - name: Desplegar en Swarm
+        run: bash infra/aws/deploy.sh
+      - name: Demostrar el recorrido HTTPS → SQS → Lambda → Swarm
+        run: python3 scripts/prueba-e2e.py --gateway "$GATEWAY_URL"

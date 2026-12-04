@@ -81,6 +81,11 @@ public class AuthServiceImpl implements AuthService {
         if (authorizationHeader == null || !authorizationHeader.startsWith(BEARER)) {
             throw new UnauthorizedException("Debe enviar el header Authorization: Bearer <token>");
         }
-        return jwtService.validar(authorizationHeader.substring(BEARER.length()));
+        TokenValidacionDTO token = jwtService.validar(authorizationHeader.substring(BEARER.length()));
+        Usuario usuario = usuarioRepository.findById(token.usuarioId())
+                .filter(Usuario::isActivo)
+                .orElseThrow(() -> new UnauthorizedException("El usuario esta desactivado o no existe"));
+        return new TokenValidacionDTO(true, usuario.getId(), usuario.getEmail(),
+                usuario.getRol().getNombre(), usuario.getRut(), usuario.getTallerId(), token.expira());
     }
 }

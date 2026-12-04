@@ -1,0 +1,267 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: SiniestroFacil EV3 - Swarm, API Gateway HTTP y procesamiento SQS/Lambda
+Parameters:
+  VpcId: {Type: "AWS::EC2::VPC::Id"}
+  Subnets: {Type: "List<AWS::EC2::Subnet::Id>"}
+  Ami: {Type: "AWS::EC2::Image::Id"}
+  InstanceType: {Type: String, Default: t3.medium, AllowedValues: [t3.medium, t3.large]}
+  InstanceProfile: {Type: String, Default: LabInstanceProfile}
+  LambdaRoleArn: {Type: String}
+  ArtifactBucket: {Type: String}
+  ArtifactKey: {Type: String}
+Resources:
+  SwarmSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {GroupDescription: Swarm sin trafico entrante publico, VpcId: !Ref VpcId}
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {GroupDescription: Funciones autorizadas hacia el backend, VpcId: !Ref VpcId}
+  RouterIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SwarmSecurityGroup
+      SourceSecurityGroupId: !Ref LambdaSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+  SwarmControl:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SwarmSecurityGroup
+      SourceSecurityGroupId: !Ref SwarmSecurityGroup
+      IpProtocol: tcp
+      FromPort: 2377
+      ToPort: 2377
+  SwarmDiscoveryTcp:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SwarmSecurityGroup
+      SourceSecurityGroupId: !Ref SwarmSecurityGroup
+      IpProtocol: tcp
+      FromPort: 7946
+      ToPort: 7946
+  SwarmDiscoveryUdp:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SwarmSecurityGroup
+      SourceSecurityGroupId: !Ref SwarmSecurityGroup
+      IpProtocol: udp
+      FromPort: 7946
+      ToPort: 7946
+  SwarmOverlay:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SwarmSecurityGroup
+      SourceSecurityGroupId: !Ref SwarmSecurityGroup
+      IpProtocol: udp
+      FromPort: 4789
+      ToPort: 4789
+  SwarmEncryptedOverlay:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SwarmSecurityGroup
+      SourceSecurityGroupId: !Ref SwarmSecurityGroup
+      IpProtocol: "50"
+
+  Manager:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Ami
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 2}
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          AssociatePublicIpAddress: true
+          SubnetId: !Select [0, !Ref Subnets]
+          GroupSet: [!Ref SwarmSecurityGroup]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-manager"}]
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker
+          systemctl enable --now amazon-ssm-agent docker
+
+  Worker:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Ami
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 2}
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          AssociatePublicIpAddress: true
+          SubnetId: !Select [1, !Ref Subnets]
+          GroupSet: [!Ref SwarmSecurityGroup]
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-worker"}]
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker
+          systemctl enable --now amazon-ssm-agent docker
+
+  RegistryAuth:
+    Type: AWS::ECR::Repository
+    Properties: {RepositoryName: siniestrofacil-ev3/ms-auth-usuarios, EmptyOnDelete: true, ImageTagMutability: IMMUTABLE}
+  RegistryPolizas:
+    Type: AWS::ECR::Repository
+    Properties: {RepositoryName: siniestrofacil-ev3/ms-polizas, EmptyOnDelete: true, ImageTagMutability: IMMUTABLE}
+  RegistryDenuncias:
+    Type: AWS::ECR::Repository
+    Properties: {RepositoryName: siniestrofacil-ev3/ms-denuncias, EmptyOnDelete: true, ImageTagMutability: IMMUTABLE}
+  RegistryTalleres:
+    Type: AWS::ECR::Repository
+    Properties: {RepositoryName: siniestrofacil-ev3/ms-talleres, EmptyOnDelete: true, ImageTagMutability: IMMUTABLE}
+
+  DenunciasDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-denuncias-dlq"
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+  DenunciasPendientes:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-denuncias"
+      MessageRetentionPeriod: 345600
+      VisibilityTimeout: 120
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DenunciasDLQ.Arn
+        maxReceiveCount: 5
+  DenunciasDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Hay denuncias por revisar en la DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{Name: QueueName, Value: !GetAtt DenunciasDLQ.QueueName}]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  QueueConsumer:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code: {S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ArtifactKey}
+      Role: !Ref LambdaRoleArn
+      Runtime: python3.12
+      Handler: handler.worker
+      Timeout: 20
+      MemorySize: 192
+      VpcConfig: {SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref Subnets}
+      Environment:
+        Variables: {ROUTER_URL: !Sub "http://${Manager.PrivateIp}:8080"}
+  QueueSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt DenunciasPendientes.Arn
+      FunctionName: !Ref QueueConsumer
+      BatchSize: 1
+      ScalingConfig: {MaximumConcurrency: 4}
+      FunctionResponseTypes: [ReportBatchItemFailures]
+
+  GatewayAuthorizerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code: {S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ArtifactKey}
+      Role: !Ref LambdaRoleArn
+      Runtime: python3.12
+      Handler: handler.authorizer
+      Timeout: 12
+      MemorySize: 192
+      VpcConfig: {SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref Subnets}
+      Environment:
+        Variables: {ROUTER_URL: !Sub "http://${Manager.PrivateIp}:8080"}
+  GatewayProxyFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code: {S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ArtifactKey}
+      Role: !Ref LambdaRoleArn
+      Runtime: python3.12
+      Handler: handler.proxy
+      Timeout: 15
+      MemorySize: 192
+      VpcConfig: {SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref Subnets}
+      Environment:
+        Variables: {ROUTER_URL: !Sub "http://${Manager.PrivateIp}:8080"}
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties: {Name: !Sub "${AWS::StackName}-gateway", ProtocolType: HTTP}
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: "$default"
+      AutoDeploy: true
+      DefaultRouteSettings: {ThrottlingBurstLimit: 30, ThrottlingRateLimit: 15}
+  JwtAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      Name: SiniestroFacil-Jwt
+      AuthorizerType: REQUEST
+      AuthorizerPayloadFormatVersion: "2.0"
+      AuthorizerResultTtlInSeconds: 0
+      EnableSimpleResponses: true
+      IdentitySource: ["$request.header.Authorization"]
+      AuthorizerUri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GatewayAuthorizerFunction.Arn}/invocations"
+  ProxyIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !GetAtt GatewayProxyFunction.Arn
+      PayloadFormatVersion: "2.0"
+  PublicLogin:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /api/v1/auth/login"
+      Target: !Sub "integrations/${ProxyIntegration}"
+  HealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /health"
+      Target: !Sub "integrations/${ProxyIntegration}"
+  ApplicationRoutes:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "ANY /api/v1/{proxy+}"
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub "integrations/${ProxyIntegration}"
+  AuthorizerInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      FunctionName: !Ref GatewayAuthorizerFunction
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/authorizers/${JwtAuthorizer}"
+  ProxyInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      FunctionName: !Ref GatewayProxyFunction
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*"
+
+Outputs:
+  GatewayUrl: {Value: !GetAtt HttpApi.ApiEndpoint}
+  ManagerId: {Value: !Ref Manager}
+  ManagerIp: {Value: !GetAtt Manager.PrivateIp}
+  WorkerId: {Value: !Ref Worker}
+  QueueUrl: {Value: !Ref DenunciasPendientes}
+  QueueDlq: {Value: !Ref DenunciasDLQ}
+  ConsumerName: {Value: !Ref QueueConsumer}
+  Registry: {Value: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}"}
