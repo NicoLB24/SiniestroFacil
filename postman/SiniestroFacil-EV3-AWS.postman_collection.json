@@ -24,6 +24,14 @@
     {
       "key": "folioInvalido",
       "value": ""
+    },
+    {
+      "key": "folioOtroVehiculo",
+      "value": ""
+    },
+    {
+      "key": "folioFueraVigencia",
+      "value": ""
     }
   ],
   "item": [
@@ -460,6 +468,223 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 · Registrar denuncia con póliza de otro vehículo",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rutAsegurado\": \"12345678-9\",\n  \"numeroPoliza\": \"NO-EXISTE\",\n  \"patente\": \"ZZZZ99\",\n  \"fechaSiniestro\": \"{{fechaSiniestro}}\",\n  \"lugar\": \"Lugar de prueba\",\n  \"comuna\": \"Santiago\",\n  \"descripcion\": \"Denuncia de demostración: la póliza no cubre el siniestro\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"fechaSiniestro\", new Date(Date.now() - 86400000).toISOString().slice(0, 19));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const result = pm.response.json();",
+              "  pm.expect(result.estado).to.eql(\"RECIBIDA\");",
+              "  pm.collectionVariables.set(\"folioOtroVehiculo\", result.folio);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 · Consultar folio: la póliza no cubre ese vehículo",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias/folio/{{folioOtroVehiculo}}",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias",
+            "folio",
+            "{{folioOtroVehiculo}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Queda RECHAZADA con el motivo\", () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.estado).to.eql(\"RECHAZADA\");",
+              "  pm.expect(d.detalleEstado).to.include(\"no cubre el vehiculo\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 · Registrar siniestro anterior al inicio de la póliza",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rutAsegurado\": \"12345678-9\",\n  \"numeroPoliza\": \"NO-EXISTE\",\n  \"patente\": \"ABCD12\",\n  \"fechaSiniestro\": \"2024-06-01T10:00:00\",\n  \"lugar\": \"Lugar de prueba\",\n  \"comuna\": \"Santiago\",\n  \"descripcion\": \"Denuncia de demostración: la póliza no cubre el siniestro\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const result = pm.response.json();",
+              "  pm.expect(result.estado).to.eql(\"RECIBIDA\");",
+              "  pm.collectionVariables.set(\"folioFueraVigencia\", result.folio);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 · Consultar folio: póliza no vigente en la fecha del siniestro",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/denuncias/folio/{{folioFueraVigencia}}",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "denuncias",
+            "folio",
+            "{{folioFueraVigencia}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Queda RECHAZADA con el motivo\", () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.estado).to.eql(\"RECHAZADA\");",
+              "  pm.expect(d.detalleEstado).to.include(\"no estaba vigente\");",
+              "});"
             ]
           }
         }

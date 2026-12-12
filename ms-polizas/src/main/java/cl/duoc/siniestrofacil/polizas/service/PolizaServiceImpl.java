@@ -74,12 +74,14 @@ public class PolizaServiceImpl implements PolizaService {
 
     @Override
     @Transactional(readOnly = true)
-    public VigenciaResponseDTO validarVigencia(String numeroPoliza) {
+    public VigenciaResponseDTO validarVigencia(String numeroPoliza, LocalDate fecha) {
         Poliza poliza = buscarPorNumero(numeroPoliza);
-        LocalDate hoy = LocalDate.now();
-        boolean vigente = poliza.estaVigente(hoy);
-        String mensaje = vigente ? "Poliza vigente" : "Poliza no vigente o inactiva";
-        return new VigenciaResponseDTO(poliza.getNumeroPoliza(), poliza.getPatente(), vigente, hoy, mensaje);
+        LocalDate fechaConsulta = fecha != null ? fecha : LocalDate.now();
+        boolean vigente = poliza.estaVigente(fechaConsulta);
+        String mensaje = vigente
+                ? "Poliza vigente al " + fechaConsulta
+                : "Poliza inactiva o fuera de vigencia al " + fechaConsulta;
+        return new VigenciaResponseDTO(poliza.getNumeroPoliza(), poliza.getPatente(), vigente, fechaConsulta, mensaje);
     }
 
     private Poliza buscar(Long id) {
