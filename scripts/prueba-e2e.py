@@ -99,6 +99,11 @@ def main():
     rechazada = verificar(pedir(denuncias, "POST", "/api/v1/denuncias",
                                dict(datos, numeroPoliza="NO-EXISTE"), token), 201)
     assert rechazada["estado"] == "RECIBIDA"
+    # la poliza existe y esta vigente, pero no cubre el siniestro
+    otro_vehiculo = verificar(pedir(denuncias, "POST", "/api/v1/denuncias",
+                                    dict(datos, patente="ZZZZ99"), token), 201)
+    fuera_vigencia = verificar(pedir(denuncias, "POST", "/api/v1/denuncias",
+                                     dict(datos, fechaSiniestro="2024-06-01T10:00:00"), token), 201)
     resultado = esperar(cloud, denuncias, aceptada, token, "TALLER_ASIGNADO")
     assert resultado["tallerId"] and resultado["asignacionId"]
     admin = verificar(pedir(auth, "POST", "/api/v1/auth/login", {
@@ -109,6 +114,10 @@ def main():
     verificar(pedir(talleres, "PUT", asignacion + "/recepcion", token=admin), 200)
     verificar(pedir(talleres, "PUT", asignacion + "/finalizar", token=admin), 200)
     esperar(cloud, denuncias, rechazada, token, "RECHAZADA")
+    for denuncia, motivo in ((otro_vehiculo, "no cubre el vehiculo"), (fuera_vigencia, "no estaba vigente")):
+        final = esperar(cloud, denuncias, denuncia, token, "RECHAZADA")
+        assert motivo in final["detalleEstado"], final["detalleEstado"]
+        print(f"  motivo: {final['detalleEstado']}")
     if cloud:
         verificar(pedir(gateway, "POST", f"/api/v1/procesador/denuncias/{aceptada['id']}",
                         token=token), 404)

@@ -44,6 +44,20 @@ class PolizaControllerTest {
     }
 
     @Test
+    void validaVigenciaEnLaFechaDelSiniestro() throws Exception {
+        // POL-1003 estuvo vigente entre 2022 y 2023: cubre un siniestro de 2023, no uno de 2025
+        mockMvc.perform(get(BASE + "/numero/POL-1003/vigencia").param("fecha", "2023-06-15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vigente").value(true))
+                .andExpect(jsonPath("$.fechaConsulta").value("2023-06-15"));
+        mockMvc.perform(get(BASE + "/numero/POL-1001/vigencia").param("fecha", "2024-12-31"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vigente").value(false));
+        mockMvc.perform(get(BASE + "/numero/POL-1001/vigencia").param("fecha", "no-es-fecha"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void devuelve404SiLaPolizaNoExiste() throws Exception {
         mockMvc.perform(get(BASE + "/9999"))
                 .andExpect(status().isNotFound())

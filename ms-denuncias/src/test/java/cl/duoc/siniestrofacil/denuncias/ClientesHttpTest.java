@@ -3,6 +3,7 @@ package cl.duoc.siniestrofacil.denuncias;
 import cl.duoc.siniestrofacil.denuncias.client.PolizasClient;
 import cl.duoc.siniestrofacil.denuncias.client.TalleresClient;
 import org.junit.jupiter.api.Test;
+import java.time.LocalDate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -25,16 +26,17 @@ class ClientesHttpTest {
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         PolizasClient client = new PolizasClient(builder.build());
 
-        server.expect(requestTo("http://polizas/api/v1/polizas/numero/POL-1001/vigencia"))
+        server.expect(requestTo("http://polizas/api/v1/polizas/numero/POL-1001/vigencia?fecha=2025-10-20"))
                 .andRespond(withSuccess("""
                         {"numeroPoliza":"POL-1001","patente":"ABCD12","vigente":true,
                          "fechaConsulta":"2025-10-30","mensaje":"Poliza vigente"}
                         """, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("http://polizas/api/v1/polizas/numero/NO-EXISTE/vigencia"))
+        server.expect(requestTo("http://polizas/api/v1/polizas/numero/NO-EXISTE/vigencia?fecha=2025-10-20"))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-        assertThat(client.consultarVigencia("POL-1001")).hasValueSatisfying(v -> assertThat(v.vigente()).isTrue());
-        assertThat(client.consultarVigencia("NO-EXISTE")).isEmpty();
+        LocalDate fecha = LocalDate.of(2025, 10, 20);
+        assertThat(client.consultarVigencia("POL-1001", fecha)).hasValueSatisfying(v -> assertThat(v.vigente()).isTrue());
+        assertThat(client.consultarVigencia("NO-EXISTE", fecha)).isEmpty();
         server.verify();
     }
 
