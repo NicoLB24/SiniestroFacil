@@ -22,8 +22,10 @@ Folio: `SF-AAAAMMDD-XXXXXXXX`.
 POST /api/v1/denuncias ──► guarda (RECIBIDA) ──► devuelve FOLIO ──► publica evento en la cola
                                                                           │
 POST /api/v1/procesador/denuncias/{id}  (en AWS: Lambda que lee SQS) ◄────┘
-   ├─ GET ms-polizas  /api/v1/polizas/numero/{n}/vigencia
-   │     ├─ no existe / no vigente ──► RECHAZADA
+   ├─ GET ms-polizas  /api/v1/polizas/numero/{n}/vigencia?fecha={fecha del siniestro}
+   │     ├─ no existe ─────────────────────────────► RECHAZADA
+   │     ├─ patente de la póliza ≠ patente denuncia ─► RECHAZADA ("no cubre el vehículo")
+   │     ├─ no vigente en la fecha del siniestro ────► RECHAZADA
    │     └─ ms-polizas caído ──────────► 503, la denuncia sigue RECIBIDA
    └─ POST ms-talleres /api/v1/asignaciones
          ├─ 201 ──────────────────────► TALLER_ASIGNADO (guarda tallerId y asignacionId)

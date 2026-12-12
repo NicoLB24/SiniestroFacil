@@ -16,15 +16,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Implementa las reglas que invoca Lambda al consumir denuncias-pendientes:
- * 1. valida la vigencia de la poliza en ms-polizas;
- * 2. si NO esta vigente, la denuncia queda RECHAZADA;
- * 3. si esta vigente, pide a ms-talleres un taller disponible.
+ * 1. consulta la poliza en ms-polizas;
+ * 2. la denuncia queda RECHAZADA si la poliza no existe, si corresponde a otro
+ *    vehiculo (patente distinta) o si no estaba vigente en la fecha del siniestro;
+ * 3. si la poliza cubre el siniestro, pide a ms-talleres un taller disponible.
  * Si no hay taller la denuncia queda PENDIENTE_TALLER para reintentar,
  * igual que un mensaje que vuelve a la cola.
  */
@@ -65,12 +67,18 @@ public class ProcesadorDenunciasService {
                     + denuncia.getEstado() + ")");
         }
 
-        Optional<VigenciaResponse> vigencia = polizasClient.consultarVigencia(denuncia.getNumeroPoliza());
+        LocalDate fechaSiniestro = denuncia.getFechaSiniestro().toLocalDate();
+        Optional<VigenciaResponse> vigencia = polizasClient.consultarVigencia(denuncia.getNumeroPoliza(), fechaSiniestro);
         if (vigencia.isEmpty()) {
             return rechazar(denuncia, "La poliza " + denuncia.getNumeroPoliza() + " no existe");
         }
+        if (!mismaPatente(vigencia.get().patente(), denuncia.getPatente())) {
+            return rechazar(denuncia, "La poliza " + denuncia.getNumeroPoliza()
+                    + " no cubre el vehiculo patente " + denuncia.getPatente());
+        }
         if (!vigencia.get().vigente()) {
-            return rechazar(denuncia, "La poliza " + denuncia.getNumeroPoliza() + " no esta vigente");
+            return rechazar(denuncia, "La poliza " + denuncia.getNumeroPoliza()
+                    + " no estaba vigente en la fecha del siniestro (" + fechaSiniestro + ")");
         }
 
         ResultadoAsignacion resultado = talleresClient.solicitarAsignacion(new AsignacionRequest(
@@ -94,6 +102,16 @@ public class ProcesadorDenunciasService {
                 denunciaRepository.findByEstadoOrderByFechaRegistroAsc(EstadoDenuncia.RECIBIDA));
         pendientes.addAll(denunciaRepository.findByEstadoOrderByFechaRegistroAsc(EstadoDenuncia.PENDIENTE_TALLER));
         return pendientes.stream().map(d -> procesar(d.getId())).toList();
+    }
+
+    /** Compara patentes ignorando mayusculas, espacios y guiones (AB-CD-12 = abcd12). */
+    static boolean mismaPatente(String patentePoliza, String patenteDenuncia) {
+        return patentePoliza != null && patenteDenuncia != null
+                && normalizar(patentePoliza).equals(normalizar(patenteDenuncia));
+    }
+
+    private static String normalizar(String patente) {
+        return patente.replaceAll("[^A-Za-z0-9]", "").toUpperCase();
     }
 
     private DenunciaResponseDTO rechazar(Denuncia denuncia, String motivo) {

@@ -8,6 +8,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 /** Consulta a ms-polizas la vigencia de una poliza. */
@@ -23,11 +24,14 @@ public class PolizasClient {
         this.restClient = restClient;
     }
 
-    /** Devuelve vacio si la poliza no existe; lanza 503 si ms-polizas no responde. */
-    public Optional<VigenciaResponse> consultarVigencia(String numeroPoliza) {
+    /**
+     * Consulta si la poliza estaba vigente en la fecha del siniestro.
+     * Devuelve vacio si la poliza no existe; lanza 503 si ms-polizas no responde.
+     */
+    public Optional<VigenciaResponse> consultarVigencia(String numeroPoliza, LocalDate fechaSiniestro) {
         try {
             return Optional.ofNullable(restClient.get()
-                    .uri("/api/v1/polizas/numero/{numero}/vigencia", numeroPoliza)
+                    .uri("/api/v1/polizas/numero/{numero}/vigencia?fecha={fecha}", numeroPoliza, fechaSiniestro)
                     .retrieve()
                     .body(VigenciaResponse.class));
         } catch (HttpClientErrorException e) {
