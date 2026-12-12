@@ -62,6 +62,7 @@ Resumen del flujo:
 ## Evidencias
 
 - **Ejecución completa de GitHub Actions** (build, test, provisión AWS, imágenes en ECR, despliegue en Swarm y prueba HTTPS → SQS → Lambda): https://github.com/NicoLB24/SiniestroFacil/actions/runs/47368405252
+- **Despliegue en AWS en la entrega final:** el curso del AWS Academy Learner Lab terminó y ya no permite iniciar el laboratorio, por lo que la variable `AWS_DEPLOY_ENABLED` quedó en `false` y el job `despliegue` aparece como omitido en las ejecuciones de `main` de la EFT. Los jobs de build, pruebas y Docker Compose siguen ejecutándose, y la evidencia del despliegue en AWS es la ejecución completa enlazada arriba (EP3).
 - **Recorrido de un mismo folio:** la prueba [scripts/prueba-e2e.py](scripts/prueba-e2e.py) imprime `SF-...: RECIBIDA -> TALLER_ASIGNADO` para la denuncia válida, y `RECIBIDA -> RECHAZADA` con el motivo para la póliza inexistente, la póliza de otro vehículo y el siniestro fuera de la vigencia. Se ejecuta en el job `integracion` (Docker Compose) y en el paso final del job `despliegue` (AWS).
 - **Postman:** en la colección del gateway, los pasos 05 → 06 muestran un mismo folio pasar de RECIBIDA a TALLER_ASIGNADO; los pasos 10 → 13 muestran los rechazos por cobertura.
 
