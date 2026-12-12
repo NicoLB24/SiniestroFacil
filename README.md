@@ -4,9 +4,13 @@ JVY0101 · Java: Diseño y Construcción de Soluciones Nativas en Nube · Duoc U
 
 **Integrantes:** Nicolás López · Pablo Velásquez
 
-Repositorio de la entrega: https://github.com/NicoLB24/SiniestroFacil. Versiones: EP2 en el tag `v1.0.0`, EP3 en `v2.0.0` y entrega final (EFT) en `v3.0.0`.
+Tags: EP2 `v1.0.0`, EP3 `v2.0.0`, entrega final `v3.0.0`.
 
-El asegurado ingresa una denuncia y recibe un folio con estado **RECIBIDA**. El procesamiento continúa en segundo plano: si la póliza corresponde al vehículo, estaba vigente en la fecha del siniestro y hay capacidad, la denuncia pasa a **TALLER_ASIGNADO**; si la póliza no existe, es de otro vehículo o no cubría esa fecha, pasa a **RECHAZADA** con el motivo; si no hay capacidad queda **PENDIENTE_TALLER** y la cola reintenta.
+El asegurado ingresa una denuncia y recibe un folio en estado RECIBIDA. Después, en segundo plano, se valida la póliza y se busca taller:
+
+- Póliza del mismo vehículo, vigente en la fecha del siniestro y con taller disponible: TALLER_ASIGNADO.
+- Póliza inexistente, de otro vehículo o no vigente en esa fecha: RECHAZADA (con el motivo).
+- Sin cupo en talleres: PENDIENTE_TALLER, y la cola reintenta.
 
 ## Contenido del repositorio
 
@@ -23,48 +27,37 @@ El asegurado ingresa una denuncia y recibe un folio con estado **RECIBIDA**. El 
 | [serverless](serverless) | Funciones Lambda: consumidora SQS, autorizador y proxy del API Gateway | IE10, IE13 |
 | [scripts](scripts) | Prueba de punta a punta y escalado con carga | IE8, IE15 |
 | [postman](postman) | Colección local (EV2) y colección del API Gateway (EV3) | IE2, IE12 |
-| [docs](docs) | Diagrama final de arquitectura (draw.io + PNG), diagrama original de la EP1 y guía de AWS Academy | — |
+| [docs](docs) | Diagrama final (draw.io y PNG), diagrama de la EP1 y guía de AWS Academy | |
 
 ## Arquitectura
 
 ![Diagrama final de arquitectura](docs/diagrama-arquitectura-final.png)
 
-Fuente editable en draw.io: [docs/diagrama-arquitectura-final.drawio](docs/diagrama-arquitectura-final.drawio) (abrir en https://app.diagrams.net). El diseño original de la EP1 se conserva en [docs/diagrama-arquitectura-ep1.png](docs/diagrama-arquitectura-ep1.png). Diferencias entre el diseño y lo implementado:
+Archivo editable: [diagrama-arquitectura-final.drawio](docs/diagrama-arquitectura-final.drawio). El diagrama de la EP1 está en [diagrama-arquitectura-ep1.png](docs/diagrama-arquitectura-ep1.png). Cambios respecto a ese diseño:
 
-- **Service Registry (Eureka):** no se agregó porque el DNS interno de Docker Swarm resuelve cada servicio por su nombre y reparte entre sus réplicas.
-- **Circuit Breaker:** la resiliencia se resolvió con timeouts cortos en las llamadas REST (2 s de conexión, 3 s de lectura), respuesta 503 cuando un servicio no está disponible, y reintentos de SQS con DLQ en vez de una librería como Resilience4j.
-- **Despliegue:** se agregaron Docker Swarm, ECR, CloudFormation y GitHub Actions, que no formaban parte del diagrama de la EP1.
-
-Resumen del flujo:
-
-    Cliente HTTPS → API Gateway (HTTP API) → Lambda autorizadora + Lambda proxy → router nginx (Swarm, IP privada)
-                                                                                    ├─ ms-auth-usuarios
-                                                                                    ├─ ms-polizas
-                                                                                    ├─ ms-talleres
-                                                                                    └─ ms-denuncias ──► SQS denuncias ──► Lambda consumidora
-                                                                                                          │ (5 intentos)        │
-                                                                                                          ▼                     ▼
-                                                                                                         DLQ        procesador ms-denuncias → pólizas y talleres
+- No usamos Eureka: el DNS de Docker Swarm ya resuelve cada servicio por nombre y reparte entre réplicas.
+- En vez de Circuit Breaker usamos timeouts cortos en las llamadas REST (2 s conexión, 3 s lectura), 503 si un servicio no responde y reintentos de SQS con DLQ.
+- Se agregaron Docker Swarm, ECR, CloudFormation y GitHub Actions.
 
 - **Database per service:** un esquema MySQL y un usuario distinto por microservicio (`db_usuarios`, `db_polizas`, `db_denuncias`, `db_talleres`), con migraciones Flyway.
 - **Productor confiable:** la denuncia y su evento se guardan en la misma transacción (tabla `denuncia_eventos`); un proceso programado los publica en SQS y los borra al recibir el acuse.
 - **Consumidor idempotente:** SQS puede entregar dos veces, por eso el procesador compara el folio y ms-talleres devuelve la asignación existente.
-- **Backend protegido:** las EC2 no aceptan tráfico desde Internet. Sólo las Lambdas (grupo de seguridad propio) llegan al puerto 8080 del router. Las rutas de negocio exigen JWT y se filtran por rol; la ruta del procesador no se publica en el gateway.
+- **Backend protegido:** las EC2 no aceptan tráfico desde Internet. Solo las Lambdas (grupo de seguridad propio) llegan al puerto 8080 del router. Las rutas de negocio exigen JWT y se filtran por rol; la ruta del procesador no se publica en el gateway.
 
-## Correcciones aplicadas según la retroalimentación
+## Correcciones aplicadas
 
-| Evaluación | Observación del docente | Qué se cambió |
+| Evaluación | Observación | Cambio |
 |---|---|---|
-| EP1 | Con SQS no hay "acoplamiento cero": sigue existiendo dependencia del evento y su contrato. | El diagrama final y esta documentación hablan de **bajo acoplamiento**: productor y consumidor sólo comparten el contrato `{version, tipo, denunciaId, folio}`, versionado con el campo `version`. El consumidor rechaza eventos de otro tipo o versión. |
-| EP2 | Validar que la póliza corresponda al vehículo de la denuncia; antes sólo se revisaba que existiera y estuviera vigente. | [ProcesadorDenunciasService](ms-denuncias/src/main/java/cl/duoc/siniestrofacil/denuncias/service/ProcesadorDenunciasService.java) compara la patente de la póliza con la de la denuncia, sin distinguir mayúsculas ni guiones. Si no coinciden, la denuncia queda RECHAZADA con el motivo "no cubre el vehículo patente ...". Pruebas en [ProcesadorDenunciasServiceTest](ms-denuncias/src/test/java/cl/duoc/siniestrofacil/denuncias/ProcesadorDenunciasServiceTest.java). |
-| EP3 | Mostrar un mismo folio pasando de RECIBIDA a TALLER_ASIGNADO, y qué ocurre cuando la póliza no cubre el siniestro. | La vigencia ahora se evalúa **en la fecha del siniestro** y no en la de hoy: `GET /api/v1/polizas/numero/{n}/vigencia?fecha=AAAA-MM-DD`. La colección del gateway agrega los casos 10 a 13 (póliza de otro vehículo y siniestro fuera de la vigencia), y [scripts/prueba-e2e.py](scripts/prueba-e2e.py) verifica los dos rechazos con su motivo. Ver evidencias abajo. |
+| EP1 | Con SQS no hay "acoplamiento cero": sigue existiendo dependencia del evento y su contrato. | Ahora hablamos de bajo acoplamiento: productor y consumidor comparten el contrato del evento `{version, tipo, denunciaId, folio}` y el consumidor rechaza eventos de otro tipo o versión. |
+| EP2 | Validar que la póliza corresponda al vehículo de la denuncia; antes solo se revisaba que existiera y estuviera vigente. | [ProcesadorDenunciasService](ms-denuncias/src/main/java/cl/duoc/siniestrofacil/denuncias/service/ProcesadorDenunciasService.java) compara la patente de la póliza con la de la denuncia (ignorando mayúsculas y guiones). Si no coinciden queda RECHAZADA. Pruebas en [ProcesadorDenunciasServiceTest](ms-denuncias/src/test/java/cl/duoc/siniestrofacil/denuncias/ProcesadorDenunciasServiceTest.java). |
+| EP3 | Mostrar un mismo folio pasando de RECIBIDA a TALLER_ASIGNADO, y qué ocurre cuando la póliza no cubre el siniestro. | La vigencia se revisa a la fecha del siniestro (`GET /api/v1/polizas/numero/{n}/vigencia?fecha=AAAA-MM-DD`). Se agregaron los casos 10 a 13 en Postman y los rechazos en [scripts/prueba-e2e.py](scripts/prueba-e2e.py). |
 
 ## Evidencias
 
-- **Ejecución completa de GitHub Actions** (build, test, provisión AWS, imágenes en ECR, despliegue en Swarm y prueba HTTPS → SQS → Lambda): https://github.com/NicoLB24/SiniestroFacil/actions/runs/47368405252
-- **Despliegue en AWS en la entrega final:** el curso del AWS Academy Learner Lab terminó y ya no permite iniciar el laboratorio, por lo que la variable `AWS_DEPLOY_ENABLED` quedó en `false` y el job `despliegue` aparece como omitido en las ejecuciones de `main` de la EFT. Los jobs de build, pruebas y Docker Compose siguen ejecutándose, y la evidencia del despliegue en AWS es la ejecución completa enlazada arriba (EP3).
-- **Recorrido de un mismo folio:** la prueba [scripts/prueba-e2e.py](scripts/prueba-e2e.py) imprime `SF-...: RECIBIDA -> TALLER_ASIGNADO` para la denuncia válida, y `RECIBIDA -> RECHAZADA` con el motivo para la póliza inexistente, la póliza de otro vehículo y el siniestro fuera de la vigencia. Se ejecuta en el job `integracion` (Docker Compose) y en el paso final del job `despliegue` (AWS).
-- **Postman:** en la colección del gateway, los pasos 05 → 06 muestran un mismo folio pasar de RECIBIDA a TALLER_ASIGNADO; los pasos 10 → 13 muestran los rechazos por cobertura.
+- Ejecución de GitHub Actions con el despliegue completo en AWS (EP3): https://github.com/NicoLB24/SiniestroFacil/actions/runs/47368405252
+- Para la entrega final el Learner Lab ya estaba cerrado, así que dejamos `AWS_DEPLOY_ENABLED=false` y el job de despliegue sale como omitido. El build, las pruebas y Docker Compose sí se ejecutan.
+- [scripts/prueba-e2e.py](scripts/prueba-e2e.py) muestra un folio pasando de RECIBIDA a TALLER_ASIGNADO y los casos RECHAZADA con su motivo. Corre en el pipeline.
+- En Postman (colección del gateway), los pasos 05 y 06 siguen un mismo folio y los pasos 10 a 13 muestran los rechazos.
 
 ## 1. Ejecutar con Docker en local
 
@@ -84,7 +77,7 @@ python scripts/prueba-e2e.py
 - En local no hay SQS: el procesador se dispara con `POST http://localhost:8083/api/v1/procesador/denuncias/{id}`.
 - Apagar: `docker compose down` (agrega `--volumes` para borrar la base).
 
-**Dockerfiles (IE1).** Cada microservicio usa un build multi-etapa: la etapa `maven:3.9-eclipse-temurin-21` descarga dependencias en una capa aparte (caché de BuildKit) y compila; la imagen final es `eclipse-temurin:21-jre` (sólo JRE), corre con un usuario sin privilegios (UID 10001), expone un único puerto y tiene `HEALTHCHECK` contra `/actuator/health`. El `.dockerignore` excluye `target/`, `.git` y archivos `.env`.
+**Dockerfiles (IE1).** Cada microservicio usa un build multi-etapa: la etapa `maven:3.9-eclipse-temurin-21` descarga dependencias en una capa aparte (caché de BuildKit) y compila; la imagen final es `eclipse-temurin:21-jre` (solo JRE), corre con un usuario sin privilegios (UID 10001), expone un único puerto y tiene `HEALTHCHECK` contra `/actuator/health`. El `.dockerignore` excluye `target/`, `.git` y archivos `.env`.
 
 ## 2. Docker Swarm
 
@@ -165,11 +158,11 @@ Workflow: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml). Se dispara
 |---|---|
 | `java` (matriz de 4) | JDK 21 + caché Maven → `mvnw -B verify` (compila y ejecuta las pruebas de cada microservicio) |
 | `integracion` | Pruebas unitarias de las Lambdas → `docker compose up --build --wait` → prueba de punta a punta con `scripts/prueba-e2e.py` |
-| `despliegue` (sólo `main` y con `AWS_DEPLOY_ENABLED=true`) | **Provisión** ([provision.sh](infra/aws/provision.sh): bucket S3 de artefactos, parámetro SSM y stack CloudFormation con EC2, ECR, SQS + DLQ, Lambdas y API Gateway) → **build y push** de las 4 imágenes a ECR con el SHA del commit → **despliegue en Swarm** por SSM ([deploy.sh](infra/aws/deploy.sh)) → **verificación** HTTPS → SQS → Lambda → Swarm |
+| `despliegue` (solo `main` y con `AWS_DEPLOY_ENABLED=true`) | **Provisión** ([provision.sh](infra/aws/provision.sh): bucket S3 de artefactos, parámetro SSM y stack CloudFormation con EC2, ECR, SQS + DLQ, Lambdas y API Gateway) → **build y push** de las 4 imágenes a ECR con el SHA del commit → **despliegue en Swarm** por SSM ([deploy.sh](infra/aws/deploy.sh)) → **verificación** HTTPS → SQS → Lambda → Swarm |
 
 Si una prueba falla, el job `despliegue` no se ejecuta (`needs: [java, integracion]`).
 
-La primera ejecución del despliegue crea toda la infraestructura y tarda entre 25 y 40 minutos; las siguientes sólo actualizan las imágenes y el stack de Swarm. La URL pública queda en **CloudFormation → siniestrofacil-ev3 → Outputs → GatewayUrl** y en el log del paso *Desplegar en Swarm*.
+La primera ejecución del despliegue crea toda la infraestructura y tarda entre 25 y 40 minutos; las siguientes solo actualizan las imágenes y el stack de Swarm. La URL pública queda en **CloudFormation → siniestrofacil-ev3 → Outputs → GatewayUrl** y en el log del paso *Desplegar en Swarm*.
 
 Configuración en **Settings → Secrets and variables → Actions** (detalle en [docs/despliegue-aws.md](docs/despliegue-aws.md)):
 
