@@ -11,7 +11,6 @@ import org.springframework.web.client.RestClientException;
 import java.time.LocalDate;
 import java.util.Optional;
 
-/** Consulta a ms-polizas la vigencia de una poliza. */
 @Component
 public class PolizasClient {
 
@@ -24,10 +23,7 @@ public class PolizasClient {
         this.restClient = restClient;
     }
 
-    /**
-     * Consulta si la poliza estaba vigente en la fecha del siniestro.
-     * Devuelve vacio si la poliza no existe; lanza 503 si ms-polizas no responde.
-     */
+    // Vacio si la poliza no existe, 503 si ms-polizas no responde.
     public Optional<VigenciaResponse> consultarVigencia(String numeroPoliza, LocalDate fechaSiniestro) {
         try {
             return Optional.ofNullable(restClient.get()

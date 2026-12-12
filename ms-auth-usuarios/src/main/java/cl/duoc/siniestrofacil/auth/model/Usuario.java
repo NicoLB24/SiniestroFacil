@@ -13,10 +13,6 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
 
-/**
- * Usuario de la plataforma. Un asegurado se identifica por su RUT;
- * un usuario taller queda asociado al id del taller en ms-talleres.
- */
 @Entity
 @Table(name = "usuarios")
 public class Usuario {

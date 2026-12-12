@@ -11,10 +11,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-/**
- * Crea usuarios de prueba la primera vez que se levanta el servicio.
- * Se hace aqui y no en Flyway porque la contrasena debe guardarse como hash BCrypt.
- */
+// Usuarios de prueba. Van aca y no en Flyway porque la clave se guarda con BCrypt.
 @Component
 public class DataInitializer implements CommandLineRunner {
 

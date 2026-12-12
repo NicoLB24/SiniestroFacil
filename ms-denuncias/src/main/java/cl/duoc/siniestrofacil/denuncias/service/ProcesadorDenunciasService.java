@@ -21,15 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Implementa las reglas que invoca Lambda al consumir denuncias-pendientes:
- * 1. consulta la poliza en ms-polizas;
- * 2. la denuncia queda RECHAZADA si la poliza no existe, si corresponde a otro
- *    vehiculo (patente distinta) o si no estaba vigente en la fecha del siniestro;
- * 3. si la poliza cubre el siniestro, pide a ms-talleres un taller disponible.
- * Si no hay taller la denuncia queda PENDIENTE_TALLER para reintentar,
- * igual que un mensaje que vuelve a la cola.
- */
+// Rechaza si la poliza no existe, es de otra patente o no estaba vigente en la fecha del siniestro.
+// Si no hay taller disponible queda PENDIENTE_TALLER y se reintenta.
 @Service
 @Transactional
 public class ProcesadorDenunciasService {
@@ -96,7 +89,6 @@ public class ProcesadorDenunciasService {
         return mapper.toResponse(denuncia);
     }
 
-    /** Procesa en orden de llegada todas las denuncias que esperan (equivalente a vaciar la cola). */
     public List<DenunciaResponseDTO> procesarPendientes() {
         List<Denuncia> pendientes = new ArrayList<>(
                 denunciaRepository.findByEstadoOrderByFechaRegistroAsc(EstadoDenuncia.RECIBIDA));

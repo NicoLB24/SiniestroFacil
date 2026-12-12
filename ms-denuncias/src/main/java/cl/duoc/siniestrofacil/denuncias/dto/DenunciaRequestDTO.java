@@ -10,7 +10,6 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Parte del siniestro que envia el asegurado desde la app. */
 public record DenunciaRequestDTO(
         @NotBlank(message = "El RUT del asegurado es obligatorio")
         @Pattern(regexp = "^\\d{7,8}-[\\dkK]$", message = "El RUT debe tener el formato 12345678-9") String rutAsegurado,

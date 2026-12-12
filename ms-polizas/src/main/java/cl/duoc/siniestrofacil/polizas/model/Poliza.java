@@ -13,10 +13,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Poliza de seguro automotriz. Cubre un vehiculo (patente) y tiene
- * una o varias coberturas asociadas.
- */
 @Entity
 @Table(name = "polizas")
 public class Poliza {

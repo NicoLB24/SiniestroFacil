@@ -13,10 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Punto interno de procesamiento. Lambda envia el folio para aceptar reentregas.
- * En el entorno local se puede invocar desde Postman.
- */
+// Endpoint interno, lo llama la Lambda que lee SQS (en local se puede probar con Postman).
 @RestController
 @RequestMapping("/api/v1/procesador")
 @Tag(name = "Procesador", description = "Procesamiento interno: valida poliza y asigna taller")

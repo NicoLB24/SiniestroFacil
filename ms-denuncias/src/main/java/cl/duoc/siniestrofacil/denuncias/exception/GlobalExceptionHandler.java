@@ -14,7 +14,6 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Traduce las excepciones a respuestas HTTP con un cuerpo JSON uniforme. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 

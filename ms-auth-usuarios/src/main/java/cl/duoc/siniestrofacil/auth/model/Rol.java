@@ -11,7 +11,6 @@ import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Rol de acceso a la plataforma: ASEGURADO, TALLER o ADMIN. */
 @Entity
 @Table(name = "roles")
 public class Rol {

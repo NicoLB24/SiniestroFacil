@@ -38,10 +38,7 @@ public class DenunciaServiceImpl implements DenunciaService {
         this.mapper = mapper;
     }
 
-    /**
-     * Camino critico: guarda la denuncia, genera el folio y publica el evento.
-     * No llama a polizas ni a talleres, por eso responde de inmediato.
-     */
+    // No llama a polizas ni talleres, por eso responde altiro.
     @Override
     public DenunciaResponseDTO registrar(DenunciaRequestDTO request) {
         Denuncia denuncia = new Denuncia();

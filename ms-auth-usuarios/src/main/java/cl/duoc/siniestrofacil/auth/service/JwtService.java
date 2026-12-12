@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 
-/** Emite y valida los tokens JWT firmados con HMAC-SHA256. */
 @Service
 public class JwtService {
 

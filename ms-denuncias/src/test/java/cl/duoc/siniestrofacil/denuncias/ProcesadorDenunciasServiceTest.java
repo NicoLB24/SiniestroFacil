@@ -25,7 +25,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Reglas del procesador: la poliza debe existir, ser del mismo vehiculo y cubrir la fecha del siniestro. */
 class ProcesadorDenunciasServiceTest {
 
     private static final LocalDate FECHA_SINIESTRO = LocalDate.of(2025, 10, 20);

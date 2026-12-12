@@ -11,7 +11,6 @@ import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Taller en convenio que recibe los vehiculos siniestrados. */
 @Entity
 @Table(name = "talleres")
 public class Taller {

@@ -17,7 +17,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Denuncia de un siniestro automotriz hecha por un asegurado. */
 @Entity
 @Table(name = "denuncias")
 public class Denuncia {
