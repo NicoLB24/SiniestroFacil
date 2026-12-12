@@ -13,10 +13,7 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
 
-/**
- * Referencia a una fotografia del siniestro. Se guarda la URL donde la app
- * subio la imagen (por ejemplo un bucket S3), no el archivo en si.
- */
+// Se guarda solo la URL de la foto, no el archivo.
 @Entity
 @Table(name = "fotos")
 public class Foto {

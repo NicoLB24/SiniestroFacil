@@ -29,11 +29,7 @@ public class AsignacionServiceImpl implements AsignacionService {
         this.tallerRepository = tallerRepository;
     }
 
-    /**
-     * Elige el taller activo con capacidad libre y menos carga, prefiriendo
-     * los de la misma comuna. Si no hay ninguno responde 409 para que el
-     * procesador reintente mas tarde (el mensaje vuelve a la cola).
-     */
+    // Taller activo con cupo y menos carga, primero los de la misma comuna. Si no hay, 409.
     @Override
     public AsignacionResponseDTO asignar(AsignacionRequestDTO request, boolean reentrega) {
         List<Taller> candidatos = tallerRepository.buscarActivosParaAsignacion();

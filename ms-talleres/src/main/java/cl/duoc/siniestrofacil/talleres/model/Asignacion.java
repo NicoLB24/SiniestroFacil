@@ -14,10 +14,7 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
 
-/**
- * Asignacion de una denuncia a un taller. La denuncia vive en ms-denuncias,
- * por eso aqui solo se guarda su id y folio (sin llave foranea entre bases).
- */
+// Solo se guarda el id y folio de la denuncia (esta en otra base).
 @Entity
 @Table(name = "asignaciones")
 public class Asignacion {

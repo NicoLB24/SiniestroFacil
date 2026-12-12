@@ -9,7 +9,6 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Datos de entrada para crear o actualizar una poliza. */
 public record PolizaRequestDTO(
         @NotBlank(message = "El numero de poliza es obligatorio")
         @Size(max = 20, message = "El numero de poliza no puede superar 20 caracteres") String numeroPoliza,

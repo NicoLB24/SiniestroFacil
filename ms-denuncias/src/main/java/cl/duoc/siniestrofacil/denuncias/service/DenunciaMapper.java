@@ -6,7 +6,6 @@ import cl.duoc.siniestrofacil.denuncias.model.Denuncia;
 import cl.duoc.siniestrofacil.denuncias.model.Foto;
 import org.springframework.stereotype.Component;
 
-/** Convierte entidades a DTO para no exponer el modelo JPA en la API. */
 @Component
 public class DenunciaMapper {
 

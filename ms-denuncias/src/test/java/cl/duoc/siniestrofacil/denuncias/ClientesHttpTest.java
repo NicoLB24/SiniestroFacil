@@ -17,7 +17,6 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-/** Verifica el contrato HTTP con ms-polizas y ms-talleres sin levantarlos. */
 class ClientesHttpTest {
 
     @Test

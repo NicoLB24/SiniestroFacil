@@ -8,10 +8,7 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
 
-/**
- * Clientes HTTP hacia ms-polizas y ms-talleres. Los timeouts cortos evitan
- * que un servicio lento deje colgado el procesamiento de denuncias.
- */
+// Timeouts cortos para que un servicio lento no deje pegado el procesamiento.
 @Configuration
 public class RestClientConfig {
 

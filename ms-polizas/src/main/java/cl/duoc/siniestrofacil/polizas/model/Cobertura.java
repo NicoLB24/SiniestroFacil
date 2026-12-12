@@ -12,7 +12,6 @@ import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 
-/** Cobertura incluida en una poliza (danos propios, robo, responsabilidad civil...). */
 @Entity
 @Table(name = "coberturas")
 public class Cobertura {
