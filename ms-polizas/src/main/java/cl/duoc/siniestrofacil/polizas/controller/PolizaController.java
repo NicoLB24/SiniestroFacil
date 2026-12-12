@@ -7,6 +7,7 @@ import cl.duoc.siniestrofacil.polizas.service.PolizaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -52,9 +54,11 @@ public class PolizaController {
     }
 
     @GetMapping("/numero/{numeroPoliza}/vigencia")
-    @Operation(summary = "Valida si la poliza esta vigente a la fecha de hoy")
-    public ResponseEntity<VigenciaResponseDTO> validarVigencia(@PathVariable String numeroPoliza) {
-        return ResponseEntity.ok(polizaService.validarVigencia(numeroPoliza));
+    @Operation(summary = "Valida si la poliza esta vigente en una fecha (por defecto, hoy)")
+    public ResponseEntity<VigenciaResponseDTO> validarVigencia(
+            @PathVariable String numeroPoliza,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
+        return ResponseEntity.ok(polizaService.validarVigencia(numeroPoliza, fecha));
     }
 
     @PostMapping

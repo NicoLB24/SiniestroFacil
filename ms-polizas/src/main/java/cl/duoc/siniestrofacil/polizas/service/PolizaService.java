@@ -4,6 +4,7 @@ import cl.duoc.siniestrofacil.polizas.dto.PolizaRequestDTO;
 import cl.duoc.siniestrofacil.polizas.dto.PolizaResponseDTO;
 import cl.duoc.siniestrofacil.polizas.dto.VigenciaResponseDTO;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public interface PolizaService {
@@ -20,5 +21,6 @@ public interface PolizaService {
 
     void eliminar(Long id);
 
-    VigenciaResponseDTO validarVigencia(String numeroPoliza);
+    /** Indica si la poliza cubre la fecha indicada (si es null se usa la fecha de hoy). */
+    VigenciaResponseDTO validarVigencia(String numeroPoliza, LocalDate fecha);
 }

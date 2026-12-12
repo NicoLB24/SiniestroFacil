@@ -21,7 +21,7 @@ Una póliza está **vigente** si está activa y la fecha de hoy está entre `fec
 | GET | `/api/v1/polizas?rut=` | 200 |
 | GET | `/api/v1/polizas/{id}` | 200, 404 |
 | GET | `/api/v1/polizas/numero/{numero}` | 200, 404 |
-| GET | `/api/v1/polizas/numero/{numero}/vigencia` | 200, 404 |
+| GET | `/api/v1/polizas/numero/{numero}/vigencia?fecha=AAAA-MM-DD` (fecha opcional, por defecto hoy; devuelve también la patente asegurada) | 200, 400, 404 |
 | POST | `/api/v1/polizas` | 201, 400, 409 (número repetido o fechas incoherentes) |
 | PUT | `/api/v1/polizas/{id}` | 200, 400, 404, 409 |
 | DELETE | `/api/v1/polizas/{id}` | 204, 404 |
